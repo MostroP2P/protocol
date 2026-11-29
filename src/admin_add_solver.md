@@ -21,7 +21,7 @@ Supported formats:
 
 Permission meanings:
 
-- `read`: solver can take disputes, receive dispute context, and communicate with users, but cannot execute `admin-settle` or `admin-cancel`
+- `read`: solver can take disputes, receive dispute context, communicate with users and read the state of any order with [`admin-order-info`](./admin_order_info.md), but cannot execute `admin-settle` or `admin-cancel`
 - `read-write`: solver can do everything above and can also execute `admin-settle` and `admin-cancel`
 
 The default remains `read-write` for backward compatibility.
