@@ -34,6 +34,7 @@
 - [Admin Settle order](./admin_settle_order.md)
 - [Admin Cancel order](./admin_cancel_order.md)
 - [Admin Add Solver](./admin_add_solver.md)
+- [Admin Order info](./admin_order_info.md)
 - [Restore session](./restore_session.md)
 - [Last Trade Index](./last_trade_index.md)
 - [User info (own reputation)](./user_info.md)
