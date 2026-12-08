@@ -173,7 +173,7 @@ Mostro also handles messages with the `CantDo` action for various reasons. The d
   The allowed Sats amount for this Mostro is between min `min_order_amount` and max `max_order_amount`. Please enter an amount within this range.
 
 - **too_many_requests:**
-  User exceeds the allowed request rate.
+  The request exceeds a limit. For example, an [`orders` request](./orders.md#per-request-limit) has more IDs than the instance allows per request; split the IDs into smaller batches.
 
 - **invalid_fiat_currency:**
   Prevents proceeding with unrecognized fiat currencies.
