@@ -6,5 +6,10 @@ src = "src"
 title = "Mostro protocol"
 
 [output.html]
+additional-js = ["sidebar-fold.js"]
 git-repository-url = "https://github.com/MostroP2P/protocol"
 edit-url-template = "https://github.com/MostroP2P/protocol/edit/main/{path}"
+
+[output.html.fold]
+enable = true
+level = 0
