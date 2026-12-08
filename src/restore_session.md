@@ -77,6 +77,16 @@ Mostro will respond with a message containing all non-finalized orders (e.g., st
 * `restore_data.orders[].counterparty_trade_pubkey`: The **other** party's trade pubkey on that order, or `null` while nobody has taken it. See [Rebuilding the chat](#rebuilding-the-chat).
 * `restore_data.disputes`: An array of ongoing disputes with `dispute_id`, the associated `order_id`, `trade_index`, current `status`, and `initiator` (`"buyer"`, `"seller"`, or `null` if unknown).
 
+## Fetching the restored orders
+
+The restore response gives the order IDs and recovery metadata, not the full order details. The `orders` request limit does not cap the restore response itself.
+
+1. Read `max_orders_per_response` from the same instance's [info event (kind 38385)](./other_events.md).
+2. Take the `order_id` values from `restore_data.orders` and split them into non-empty batches of at most that size. If the list is empty, no detail request is needed.
+3. Send one [`orders` request](./orders.md) per batch. Match each response using its `request_id` and join the returned details to the restore records by order ID. Keep the `trade_index` and peer key from the restore response.
+
+For example, a restore with 23 order IDs and an advertised limit of 10 needs three requests containing 10, 10, and 3 IDs. Sending all 23 at once returns `cant-do` / `too_many_requests`, not a partial first batch.
+
 ## Rebuilding the chat
 
 The [peer-to-peer chat](./chat.md) never reaches Mostro: both the conversation key and the signing key of a conversation are derived from the ECDH secret shared by the two **trade keys** of that order, so the daemon holds none of it and cannot replay a single message.

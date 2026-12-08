@@ -4,7 +4,7 @@ Clients can request detailed information for existing orders by sending a NIP-44
 
 ## Request message
 
-The client sends a message where the payload object includes an `ids` array of order IDs. At least one ID must be provided, and Mostro may reject the request if the array exceeds its configured limits.
+The client sends a message where the payload object includes an `ids` array of order IDs. Provide at least one ID and no more than the instance’s [per-request limit](#per-request-limit).
 
 ```json
 [
@@ -85,12 +85,10 @@ Mostro replies with the same action and includes a structured payload describing
 ]
 ```
 
-Orders that are missing or unauthorized for the requesting user are not listed in the orders array.
+Orders that are missing or do not belong to the requesting user are omitted from a successful response. If no requested order can be returned, Mostrod replies with `cant-do` / `not_found`.
 
-## Limits and rate control
+## Per-request limit
 
-Mostrod enforces per-request limits to protect the daemon. Common policies include a `max_orders_per_response` cap (for example, 20 orders) and a rolling request quota per pubkey.
+The instance advertises `max_orders_per_response` in its [info event (kind 38385)](./other_events.md). Despite its name, current Mostrod uses it as a limit on the number of entries in the request's `ids` array. The default daemon configuration is 10; use the value advertised by the instance rather than assuming the default.
 
-When a response is truncated because too many ids were requested, Mostrod returns only the first allowed ids. Clients should re-issue the call with the remaining ids after respecting the rate limits.
-
-When a user exceeds the allowed request rate, Mostrod can answer with an error action such as `too-many-requests`. Implementations should surface these conditions to the user and back off accordingly.
+An oversized request is rejected in full with `cant-do` / `too_many_requests`. It does not return the first allowed entries. Split a longer list into requests no larger than the advertised limit, as described in [Fetching the restored orders](./restore_session.md#fetching-the-restored-orders).
