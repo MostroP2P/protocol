@@ -408,7 +408,7 @@ publisher written before it does not send it, and a reader treats a missing one 
 | `payouts.settled_unpaid_orders` | integer or `null` | settled unpaid orders, as defined [for the `payouts` check](#payouts) |
 | `payouts.oldest_settled_unpaid_order_age_secs` | integer or `null` | age of the oldest settled unpaid order, in seconds. `null` when there are none |
 | `payouts.awaiting_buyer_invoice_orders` | integer or `null` | orders in `settled-hold-invoice` for which the daemon used up its attempts and asked the buyer for a new invoice |
-| `payouts.waiting_on_payee_orders` | integer or `null` | *added later.* Settled unpaid orders waiting on the payee, as defined [for the `payouts` check](#payouts). They are counted in `settled_unpaid_orders` too |
+| `payouts.waiting_on_payee_orders` | integer or `null` | *added later.* Settled unpaid orders older than the `warn` threshold (1800 seconds) that are waiting on the payee, as defined [for the `payouts` check](#payouts); younger orders can't affect the check, so they are not looked up. They are counted in `settled_unpaid_orders` too. `null` when the publisher could not classify every such order |
 | `payouts.payee_side_failed_1h` | integer or `null` | *added later.* Payee-side failures among `payouts_failed_1h` |
 | `dev_fee` | object or `null` | `null` when the instance pays no dev fee |
 | `dev_fee.pending` | integer or `null` | completed orders whose dev fee is not paid yet |
