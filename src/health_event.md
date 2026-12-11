@@ -191,12 +191,12 @@ the payment is stuck on the buyer's side:
    node and is not resolved yet (LND reports the payment, and at least one of its HTLC
    attempts, in flight). The HTLC is held downstream, usually by the buyer's LSP while it
    tries to reach a mobile wallet that is offline. Where it is held does not matter: once
-   an HTLC has left its node the daemon can neither retry nor cancel it, and it resolves
-   by the time its CLTV expires at the latest; or
+   an HTLC has left its node the daemon can neither retry nor cancel it. It stays in
+   flight until it resolves, and its CLTV expiry is not a deadline for that; or
 2. **failed at the payee's end:** its most recent payout attempt failed at the payee's
    node (the final hop of the route) or at the hop just before it (the payee's LSP or
    channel peer), with a failure code that says that node could not or would not take
-   the payment: the payee does not know the payment (`incorrect_or_unknown_payment_details`),
+   the payment: the payee does not accept the payment (`incorrect_or_unknown_payment_details`),
    or the hop before it could not forward over the payee's channel
    (`temporary_channel_failure`, `unknown_next_peer`, `channel_disabled`). The failure
    source must be known (not an unreadable failure) and must not be the daemon's own
@@ -204,10 +204,15 @@ the payment is stuck on the buyer's side:
    the payee". Codes that can come from how the daemon built or paid the route
    (`mpp_timeout`, `expiry_too_soon`, `incorrect_cltv_expiry`, `fee_insufficient`,
    `amount_below_minimum`, and any other) count against the instance wherever they come
-   from; or
+   from. `incorrect_or_unknown_payment_details` also covers an amount or a final CLTV
+   the payee rejects; it is the payee's only when the daemon paid the amount the invoice
+   asks for with at least the invoice's final CLTV delta. Paying the invoice as written,
+   as LND does with the payment request, meets that; or
 3. **unreachable beyond its LSP:** its most recent payout attempt failed because no
    route was found before any HTLC was sent, the invoice carries a route hint of exactly
-   one hop, and the daemon's node finds a route for the amount to that hop's node. That
+   one hop, and the daemon's node finds a route to that hop's node under the payout's own
+   constraints: for the payout amount plus the hinted hop's fee (base and proportional),
+   within the payout's timelock limit less the hinted hop's CLTV delta. That
    node is the payee's LSP and its hinted channel reaches the payee, so the node can
    reach the LSP and the gap is on the payee's last channel. A route hint of several
    hops shows nothing about where the gap is and is not probed; or
@@ -426,7 +431,7 @@ publisher written before it does not send it, and a reader treats a missing one 
 | `payouts.settled_unpaid_orders` | integer or `null` | settled unpaid orders, as defined [for the `payouts` check](#payouts) |
 | `payouts.oldest_settled_unpaid_order_age_secs` | integer or `null` | age of the oldest settled unpaid order, in seconds. `null` when there are none |
 | `payouts.awaiting_buyer_invoice_orders` | integer or `null` | orders in `settled-hold-invoice` for which the daemon used up its attempts and asked the buyer for a new invoice |
-| `payouts.waiting_on_payee_orders` | integer or `null` | *added later.* Settled unpaid orders older than the `warn` threshold (1800 seconds) that are waiting on the payee, as defined [for the `payouts` check](#payouts); younger orders can't affect the check, so they are not looked up. They are counted in `settled_unpaid_orders` too. `null` when the publisher could not classify every such order |
+| `payouts.waiting_on_payee_orders` | integer or `null` | *added later.* Settled unpaid orders older than the lowest age threshold of the `payouts` check (1800 seconds with the default thresholds, the `warn` one) that are waiting on the payee, as defined [for the `payouts` check](#payouts); younger orders can't affect the check, so they are not looked up. They are counted in `settled_unpaid_orders` too. `null` when the publisher could not classify every such order |
 | `payouts.payee_side_failed_1h` | integer or `null` | *added later.* Payee-side failures among `payouts_failed_1h` |
 | `dev_fee` | object or `null` | `null` when the instance pays no dev fee |
 | `dev_fee.pending` | integer or `null` | completed orders whose dev fee is not paid yet |
