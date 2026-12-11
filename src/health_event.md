@@ -206,7 +206,8 @@ the payment is stuck on the buyer's side:
    `amount_below_minimum`, and any other) count against the instance wherever they come
    from. `incorrect_or_unknown_payment_details` also covers an amount or a final CLTV
    the payee rejects; it is the payee's only when the daemon paid the amount the invoice
-   asks for with at least the invoice's final CLTV delta. Paying the invoice as written,
+   asks for (for an invoice without an amount, the amount the buyer is owed) with at
+   least the invoice's final CLTV delta. Paying the invoice as written,
    as LND does with the payment request, meets that; or
 3. **unreachable beyond its LSP:** its most recent payout attempt failed because no
    route was found before any HTLC was sent, the invoice carries a route hint of exactly
