@@ -190,24 +190,42 @@ the payment is stuck on the buyer's side:
 1. **in flight past the daemon's node:** its payout has an HTLC that left the daemon's
    node and is not resolved yet (LND reports the payment, and at least one of its HTLC
    attempts, in flight). The HTLC is held downstream, usually by the buyer's LSP while it
-   tries to reach a mobile wallet that is offline; or
+   tries to reach a mobile wallet that is offline. Where it is held does not matter: once
+   an HTLC has left its node the daemon can neither retry nor cancel it, and it resolves
+   by the time its CLTV expires at the latest; or
 2. **failed at the payee's end:** its most recent payout attempt failed at the payee's
    node (the final hop of the route) or at the hop just before it (the payee's LSP or
-   channel peer). The failure source must be known (not an unreadable failure) and must
-   not be the daemon's own node, so a direct channel to the payee never makes the
-   daemon's node "the hop before the payee"; or
+   channel peer), with a failure code that says that node could not or would not take
+   the payment: the payee does not know the payment (`incorrect_or_unknown_payment_details`),
+   or the hop before it could not forward over the payee's channel
+   (`temporary_channel_failure`, `unknown_next_peer`, `channel_disabled`). The failure
+   source must be known (not an unreadable failure) and must not be the daemon's own
+   node, so a direct channel to the payee never makes the daemon's node "the hop before
+   the payee". Codes that can come from how the daemon built or paid the route
+   (`mpp_timeout`, `expiry_too_soon`, `incorrect_cltv_expiry`, `fee_insufficient`,
+   `amount_below_minimum`, and any other) count against the instance wherever they come
+   from; or
 3. **unreachable beyond its LSP:** its most recent payout attempt failed because no
-   route was found, the invoice carries route hints, and the daemon's node finds a route
-   for the amount to the entry node of one of them. The node can reach the payee's LSP;
-   the gap is on the payee's last channel.
+   route was found before any HTLC was sent, the invoice carries a route hint of exactly
+   one hop, and the daemon's node finds a route for the amount to that hop's node. That
+   node is the payee's LSP and its hinted channel reaches the payee, so the node can
+   reach the LSP and the gap is on the payee's last channel. A route hint of several
+   hops shows nothing about where the gap is and is not probed; or
+4. **held back for the payee:** the daemon has not sent its payout because the payouts
+   already in flight to the same payee reach the daemon's limit per destination, and
+   those are waiting on the payee by 1.
 
-A failed payout attempt that meets 2 or 3 is a **payee-side failure**. Anything else
-counts against the instance: an unreadable failure, one at the daemon's node or at a
-hop in the middle of the route, insufficient balance, no route with no reachable route
-hint, or an attempt whose failure source the daemon does not know. A case the daemon
-can't classify is never read as the payee's. A publisher that does not keep the
-classification across restarts treats every order as not waiting on the payee until its
-next attempt, which can only make the check stricter.
+Each failed payout attempt is classified once, when it reaches its final state, and
+keeps that classification: an attempt that meets 2 or 3 is a **payee-side failure**, and
+a later attempt for the same order does not change it. The order itself is judged by its
+most recent attempt at the time the event is built. Anything else counts against the
+instance: an unreadable failure, one at the daemon's node or at a hop in the middle of
+the route, one with a code from the list above, insufficient balance, no route with no
+reachable single-hop route hint, or an attempt whose failure source the daemon does not
+know. A case the daemon can't classify is never read as the payee's. A publisher that
+does not keep the classification across restarts treats every attempt and order it
+knows nothing about as counting against the instance, which can only make the check
+stricter.
 
 | State | When |
 |---|---|
