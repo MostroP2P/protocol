@@ -213,8 +213,12 @@ the payment is stuck on the buyer's side:
    route was found before any HTLC was sent, the invoice carries a route hint of exactly
    one hop, and the daemon's node finds a route to that hop's node under the payout's own
    constraints: for the payout amount plus the hinted hop's fee (base and proportional),
-   within the payout's timelock limit less the hinted hop's CLTV delta. That
-   node is the payee's LSP and its hinted channel reaches the payee, so the node can
+   with a routing fee limit of the payout's own less that hinted fee, and with the
+   invoice's final CLTV delta, within the payout's timelock limit less the hinted hop's
+   CLTV delta. A hint whose fee exceeds the payout's fee limit, or whose CLTV delta
+   leaves no more than the final CLTV delta under the timelock limit, could not have
+   carried the payout and is not probed. That node is the payee's LSP and its hinted
+   channel reaches the payee, so the node can
    reach the LSP and the gap is on the payee's last channel. A route hint of several
    hops shows nothing about where the gap is and is not probed; or
 4. **held back for the payee:** the daemon has not sent its payout because the payouts
