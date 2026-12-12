@@ -184,10 +184,63 @@ the buyer for a new invoice are counted separately (`awaiting_buyer_invoice_orde
 [below](#encrypted-content)) and are not settled unpaid orders: they are waiting on the
 buyer, not on the daemon.
 
+A settled unpaid order is **waiting on the payee** when the daemon has done its part and
+the payment is stuck on the buyer's side:
+
+1. **in flight past the daemon's node:** its payout has an HTLC that left the daemon's
+   node and is not resolved yet (LND reports the payment, and at least one of its HTLC
+   attempts, in flight). The HTLC is held downstream, usually by the buyer's LSP while it
+   tries to reach a mobile wallet that is offline. Where it is held does not matter: once
+   an HTLC has left its node the daemon can neither retry nor cancel it. It stays in
+   flight until it resolves, and its CLTV expiry is not a deadline for that; or
+2. **failed at the payee's end:** its most recent payout attempt failed at the payee's
+   node (the final hop of the route) or at the hop just before it (the payee's LSP or
+   channel peer), with a failure code that says that node could not or would not take
+   the payment: the payee does not accept the payment (`incorrect_or_unknown_payment_details`),
+   or the hop before it could not forward over the payee's channel
+   (`temporary_channel_failure`, `unknown_next_peer`, `channel_disabled`). The failure
+   source must be known (not an unreadable failure) and must not be the daemon's own
+   node, so a direct channel to the payee never makes the daemon's node "the hop before
+   the payee". Codes that can come from how the daemon built or paid the route
+   (`mpp_timeout`, `expiry_too_soon`, `incorrect_cltv_expiry`, `fee_insufficient`,
+   `amount_below_minimum`, and any other) count against the instance wherever they come
+   from. `incorrect_or_unknown_payment_details` also covers an amount or a final CLTV
+   the payee rejects; it is the payee's only when the daemon paid the amount the invoice
+   asks for (for an invoice without an amount, the amount the buyer is owed) with at
+   least the invoice's final CLTV delta. Paying the invoice as written,
+   as LND does with the payment request, meets that; or
+3. **unreachable beyond its LSP:** its most recent payout attempt failed because no
+   route was found before any HTLC was sent, the invoice carries a route hint of exactly
+   one hop, and the daemon's node finds a route to that hop's node under the payout's own
+   constraints: for the payout amount plus the hinted hop's fee (base and proportional),
+   with a routing fee limit of the payout's own less that hinted fee, and with the
+   invoice's final CLTV delta, within the payout's timelock limit less the hinted hop's
+   CLTV delta. A hint whose fee exceeds the payout's fee limit, or whose CLTV delta
+   leaves no more than the final CLTV delta under the timelock limit, could not have
+   carried the payout and is not probed. That node is the payee's LSP and its hinted
+   channel reaches the payee, so the node can
+   reach the LSP and the gap is on the payee's last channel. A route hint of several
+   hops shows nothing about where the gap is and is not probed; or
+4. **held back for the payee:** the daemon has not sent its payout because the payouts
+   already in flight to the same payee reach the daemon's limit per destination, and
+   those are waiting on the payee by 1.
+
+Each failed payout attempt is classified once, when it reaches its final state, and
+keeps that classification: an attempt that meets 2 or 3 is a **payee-side failure**, and
+a later attempt for the same order does not change it. The order itself is judged by its
+most recent attempt at the time the event is built. Anything else counts against the
+instance: an unreadable failure, one at the daemon's node or at a hop in the middle of
+the route, one with a code from the list above, insufficient balance, no route with no
+reachable single-hop route hint, or an attempt whose failure source the daemon does not
+know. A case the daemon can't classify is never read as the payee's. A publisher that
+does not keep the classification across restarts treats every attempt and order it
+knows nothing about as counting against the instance, which can only make the check
+stricter.
+
 | State | When |
 |---|---|
-| `fail` | (a) there is at least one settled unpaid order older than 7200 seconds, and no payout attempt succeeded in the last 7200 seconds; **or** (b) at least 3 payout attempts reached a final state in the last 3600 seconds and more than half of them failed |
-| `warn` | not `fail`, and there is at least one settled unpaid order older than 1800 seconds |
+| `fail` | (a) there is at least one settled unpaid order, not waiting on the payee, older than 7200 seconds, and no payout attempt succeeded in the last 7200 seconds; **or** (b) leaving out payee-side failures, at least 3 payout attempts reached a final state in the last 3600 seconds and more than half of them failed |
+| `warn` | not `fail`, and there is at least one settled unpaid order, not waiting on the payee, older than 1800 seconds |
 | `ok` | neither of the above, including when there were no payouts at all |
 | `unknown` | the publisher could not evaluate the rules, for example because the database query failed |
 
@@ -195,6 +248,13 @@ The age of a settled unpaid order is measured from the moment its hold invoice w
 settled. The `warn` threshold is half an hour because a buyer whose wallet is offline or
 unreachable keeps the daemon retrying for a while with nothing wrong on its side; a
 shorter one would report every such buyer as the instance being degraded.
+
+Orders waiting on the payee and payee-side failures are left out because the `status`
+is public: a buyer whose wallet can't receive, by accident or on purpose, must not be
+able to make an instance look unable to pay. A buyer can take a small order and keep
+their wallet offline at no cost, since the daemon keeps retrying until they are back.
+The operator still sees every such order in the encrypted content
+(`waiting_on_payee_orders`, `payee_side_failed_1h`).
 
 #### `cashu_mint`
 
@@ -318,7 +378,9 @@ The plaintext is a JSON object, UTF-8, no larger than 32 KiB:
     "last_payout_success_at": 1791950000,
     "settled_unpaid_orders": 4,
     "oldest_settled_unpaid_order_age_secs": 61200,
-    "awaiting_buyer_invoice_orders": 2
+    "awaiting_buyer_invoice_orders": 2,
+    "waiting_on_payee_orders": 1,
+    "payee_side_failed_1h": 31
   },
   "dev_fee": {
     "pending": 12,
@@ -343,7 +405,9 @@ Every top-level field below is required in a version-1 payload. A nested field
 (`lnd.*`, `payouts.*`, `dev_fee.*`, `relays.*`, `maintenance.*`) is required when its
 parent object is present and not `null`; when the parent is `null`, it has no fields. A
 value that is unknown is `null`, never omitted and never `0`: `0` is a measurement,
-`null` is "I don't know".
+`null` is "I don't know". The exception is a field the table marks as *added later*: a
+publisher written before it does not send it, and a reader treats a missing one as
+`null`.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -372,6 +436,8 @@ value that is unknown is `null`, never omitted and never `0`: `0` is a measureme
 | `payouts.settled_unpaid_orders` | integer or `null` | settled unpaid orders, as defined [for the `payouts` check](#payouts) |
 | `payouts.oldest_settled_unpaid_order_age_secs` | integer or `null` | age of the oldest settled unpaid order, in seconds. `null` when there are none |
 | `payouts.awaiting_buyer_invoice_orders` | integer or `null` | orders in `settled-hold-invoice` for which the daemon used up its attempts and asked the buyer for a new invoice |
+| `payouts.waiting_on_payee_orders` | integer or `null` | *added later.* Settled unpaid orders older than the lowest age threshold of the `payouts` check (1800 seconds with the default thresholds, the `warn` one) that are waiting on the payee, as defined [for the `payouts` check](#payouts); younger orders can't affect the check, so they are not looked up. They are counted in `settled_unpaid_orders` too. `null` when the publisher could not classify every such order |
+| `payouts.payee_side_failed_1h` | integer or `null` | *added later.* Payee-side failures among `payouts_failed_1h` |
 | `dev_fee` | object or `null` | `null` when the instance pays no dev fee |
 | `dev_fee.pending` | integer or `null` | completed orders whose dev fee is not paid yet |
 | `dev_fee.failed_1h` | integer or `null` | dev-fee payment attempts that failed in the last 3600 seconds |
